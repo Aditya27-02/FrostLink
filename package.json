@@ -1,0 +1,17 @@
+{
+  "name": "frostlink",
+  "version": "1.0.0",
+  "private": true,
+  "type": "commonjs",
+  "description": "Winter relief dispatch with Cedar authorization",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/*.test.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@cedar-policy/cedar-wasm": "4.16.0"
+  }
+}

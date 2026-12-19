@@ -1,0 +1,35 @@
+const {test}=require("node:test");
+const assert=require("node:assert/strict");
+const fs=require("node:fs"),os=require("node:os"),path=require("node:path");
+const {createApp}=require("../server");
+async function app(t,file=null){
+ const server=createApp({file});await new Promise(r=>server.listen(0,"127.0.0.1",r));t.after(()=>new Promise(r=>server.close(r)));
+ const base="http://127.0.0.1:"+server.address().port;
+ return {get:async()=>await (await fetch(base+"/api/state")).json(),post:async(endpoint,input)=>{const r=await fetch(base+"/api/"+endpoint,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(input)});return {status:r.status,data:await r.json()}}};
+}
+test("plan, concurrent claim, ownership denial, delivery and audit",async t=>{
+ const a=await app(t);
+ assert.equal((await a.post("plan",{actor:"maya",revision:0})).status,403);
+ assert.equal((await a.post("plan",{actor:"coordinator",revision:0})).status,200);
+ const board=await a.get();const id=board.deliveries[0].id;
+ assert.equal((await a.post("plan",{actor:"coordinator",revision:1})).status,409);
+ const claims=await Promise.all(["maya","rohan"].map(actor=>a.post("transition",{actor,revision:1,id,action:"claim"})));
+ assert.deepEqual(claims.map(c=>c.status).sort(),[200,403]);
+ const current=await a.get(),owner=current.deliveries[0].assignee,other=owner==="maya"?"rohan":"maya";
+ assert.equal((await a.post("transition",{actor:other,revision:2,id,action:"deliver"})).status,403);
+ assert.equal((await a.post("transition",{actor:owner,revision:1,id,action:"deliver"})).status,409);
+ assert.equal((await a.post("transition",{actor:owner,revision:2,id,action:"deliver"})).status,200);
+ const final=await a.get();assert.equal(final.deliveries[0].status,"delivered");assert.equal(final.revision,3);assert.ok(final.audit.some(x=>x.decision==="DENY"));assert.ok(final.audit.some(x=>x.decision==="ALLOW"));
+ assert.equal((await a.post("transition",{actor:owner,revision:3,id,action:"release"})).status,403);
+});
+test("release permits another volunteer and persisted state survives server restart",async t=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),"frostlink-"));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));const file=path.join(dir,"state.json");
+ const a=await app(t,file);await a.post("plan",{actor:"coordinator",revision:0});let s=await a.get(),id=s.deliveries[0].id;
+ await a.post("transition",{actor:"maya",revision:1,id,action:"claim"});
+ await a.post("transition",{actor:"maya",revision:2,id,action:"release"});
+ assert.equal((await a.post("transition",{actor:"rohan",revision:3,id,action:"claim"})).status,200);
+ const b=await app(t,file);s=await b.get();assert.equal(s.revision,4);assert.equal(s.deliveries[0].assignee,"rohan");
+});
+test("malformed identities and actions are rejected",async t=>{
+ const a=await app(t);assert.equal((await a.post("plan",{actor:"constructor",revision:0})).status,401);assert.equal((await a.post("plan",{actor:"unknown",revision:0})).status,401);assert.equal((await a.post("transition",{actor:"maya",action:"hack",revision:0})).status,400);
+});

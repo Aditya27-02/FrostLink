@@ -1,0 +1,53 @@
+const http=require("node:http");
+const fs=require("node:fs");
+const path=require("node:path");
+const {seed,actors}=require("./data");
+const {allocate}=require("./engine");
+const {decide}=require("./auth");
+function createApp({file=path.join(__dirname,"state.json"),initial=seed()}={}){
+ let state=file&&fs.existsSync(file)?JSON.parse(fs.readFileSync(file,"utf8")):structuredClone(initial);
+ function persist(next){
+  if(file){fs.writeFileSync(file+".tmp",JSON.stringify(next,null,2),{mode:0o600});fs.renameSync(file+".tmp",file);}
+  state=next;
+ }
+ const reply=(res,status,data)=>{res.writeHead(status,{"content-type":"application/json; charset=utf-8","cache-control":"no-store"});res.end(JSON.stringify(data));};
+ const audit=(next,actor,action,id,result)=>{next.audit.unshift({time:new Date().toISOString(),actor,action,id,decision:result.allow?"ALLOW":"DENY",policy:result.reason,revision:next.revision});next.audit=next.audit.slice(0,50);};
+ const server=http.createServer(async(req,res)=>{
+  try{
+   const url=new URL(req.url,"http://localhost");
+   if(req.method==="GET"&&url.pathname==="/api/state")return reply(res,200,{...state,actors});
+   if(req.method==="GET"&&url.pathname==="/api/policy")return reply(res,200,{engine:"Cedar WASM 4.16.0",policy:fs.readFileSync(path.join(__dirname,"policy.cedar"),"utf8")});
+   if(req.method==="GET"&&url.pathname==="/"){
+    res.writeHead(200,{"content-type":"text/html; charset=utf-8","cache-control":"no-store"});return res.end(fs.readFileSync(path.join(__dirname,"public","index.html")));
+   }
+   if(req.method!=="POST"||!["/api/plan","/api/transition"].includes(url.pathname))return reply(res,404,{error:"Not found"});
+   let body="";for await(const chunk of req){body+=chunk;if(body.length>16000)return reply(res,413,{error:"Request too large"});}
+   let input;try{input=JSON.parse(body);}catch{return reply(res,400,{error:"Invalid JSON"});}
+   if(!input||typeof input!=="object"||!Object.hasOwn(actors,input.actor))return reply(res,401,{error:"Select a known demo actor"});
+   const next=structuredClone(state);
+   const isPlan=url.pathname==="/api/plan";
+   const action=isPlan?"plan":input.action;
+   if(!isPlan&&!["claim","deliver","release"].includes(action))return reply(res,400,{error:"Unknown action"});
+   const delivery=isPlan?{id:"board"}:next.deliveries.find(d=>d.id===input.id);
+   if(!delivery)return reply(res,404,{error:"Delivery not found"});
+   // Cedar evaluation is against fresh authoritative server state, not client-supplied role/status.
+   const result=decide(input.actor,action,delivery);
+   if(!result.allow){audit(next,input.actor,action,delivery.id,result);persist(next);return reply(res,403,{error:"Cedar denied this action",authorization:result,state:next});}
+   if(!Number.isInteger(input.revision)||input.revision!==state.revision)return reply(res,409,{error:"Board changed. Refresh and retry.",state});
+   if(isPlan){
+    if(next.deliveries.length)return reply(res,409,{error:"A plan already exists. No duplicate reservations.",state});
+    const resultPlan=allocate(next.depots,next.shelters,next.routes);
+    next.deliveries=resultPlan.assignments.map((a,i)=>({...a,id:"FL-"+String(i+1).padStart(2,"0"),status:"offered",assignee:""}));
+    next.plan={sent:resultPlan.sent,blanketKm:resultPlan.blanketKm,unmet:resultPlan.unmet};
+   }else if(action==="claim"){delivery.status="claimed";delivery.assignee=input.actor;}
+   else if(action==="deliver"){delivery.status="delivered";}
+   else{delivery.status="offered";delivery.assignee="";}
+   next.revision++;
+   audit(next,input.actor,action,delivery.id,result);
+   persist(next);return reply(res,200,{authorization:result,state:next});
+  }catch(err){console.error(err.message);if(!res.headersSent)reply(res,500,{error:"Server error; no successful change reported"});}
+ });
+ return server;
+}
+if(require.main===module){const port=Number(process.env.PORT||4173);createApp().listen(port,"127.0.0.1",()=>console.log("FrostLink at http://127.0.0.1:"+port));}
+module.exports={createApp};

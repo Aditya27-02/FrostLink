@@ -1,0 +1,7 @@
+node_modules/
+state.json
+state.json.tmp
+.DS_Store
+.env
+*.mp4
+.demo/

@@ -1,0 +1,39 @@
+const {test}=require("node:test");
+const assert=require("node:assert/strict");
+const {allocate}=require("../engine");
+const {seed}=require("../data");
+const {decide}=require("../auth");
+test("allocates all feasible stock without exceeding shelter requests; priority 5 is served first",()=>{
+ const {depots,shelters,routes}=seed(),r=allocate(depots,shelters,routes);
+ assert.equal(r.sent,98);assert.equal(r.unmet.find(s=>s.id==="S1").quantity,0);assert.equal(r.unmet.find(s=>s.id==="S2").quantity,0);
+ assert.equal(r.unmet.reduce((a,b)=>a+b.quantity,0),30);
+ for(const d of depots)assert.ok(r.assignments.filter(a=>a.depot===d.id).reduce((s,a)=>s+a.quantity,0)<=d.stock);
+ for(const s of shelters)assert.ok(r.assignments.filter(a=>a.shelter===s.id).reduce((v,a)=>v+a.quantity,0)<=s.need);
+ assert.ok(r.assignments.every(a=>a.km<=8));
+});
+test("residual path reroutes a flexible depot when only one depot reaches another shelter",()=>{
+ const d=[{id:"A",stock:1},{id:"B",stock:1}],s=[{id:"X",need:1,priority:5},{id:"Y",need:1,priority:3}];
+ const r=allocate(d,s,[{depot:"A",shelter:"X",km:1},{depot:"A",shelter:"Y",km:2},{depot:"B",shelter:"X",km:3}]);
+ assert.equal(r.sent,2);assert.ok(r.assignments.some(a=>a.depot==="B"&&a.shelter==="X"));
+});
+test("distance breaks equal priority ties and routes outside radius are not used",()=>{
+ const r=allocate([{id:"A",stock:1}],[{id:"X",need:1,priority:3},{id:"Y",need:1,priority:3},{id:"Z",need:1,priority:5}],[{depot:"A",shelter:"X",km:4},{depot:"A",shelter:"Y",km:1},{depot:"A",shelter:"Z",km:9}]);
+ assert.equal(r.sent,1);assert.equal(r.assignments[0].shelter,"Y");
+});
+test("empty or disconnected network creates no allocations",()=>{
+ const r=allocate([{id:"A",stock:0}],[{id:"X",need:10,priority:5}],[]);assert.equal(r.sent,0);assert.equal(r.unmet[0].quantity,10);
+});
+test("real Cedar decisions allow only coordinator plan and volunteer claim",()=>{
+ assert.equal(decide("maya","plan",{id:"board"}).allow,false);
+ assert.equal(decide("coordinator","plan",{id:"board"}).allow,true);
+ assert.equal(decide("coordinator","claim",{id:"D",status:"offered"}).allow,false);
+ assert.equal(decide("maya","claim",{id:"D",status:"offered"}).allow,true);
+ assert.equal(decide("rohan","claim",{id:"D",status:"claimed",assignee:"maya"}).allow,false);
+});
+test("Cedar limits delivery/release to owner and blocks closed or unknown actors",()=>{
+ const r={id:"D",status:"claimed",assignee:"maya"};
+ assert.equal(decide("maya","deliver",r).allow,true);assert.equal(decide("rohan","deliver",r).allow,false);
+ assert.equal(decide("rohan","release",r).allow,false);assert.equal(decide("maya","release",r).allow,true);
+ assert.equal(decide("maya","claim",{...r,status:"delivered"}).allow,false);
+ assert.equal(decide("constructor","claim",r).allow,false);
+});
