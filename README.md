@@ -4,6 +4,8 @@
 
 Built as a new project during WeMakeDevs Winter Hacks (December 17–20, 2026).
 
+![FrostLink dashboard with a generated allocation](docs/dashboard.png)
+
 ## Problem
 
 A winter relief coordinator may have fewer donated blankets than requested by nearby shelters. A spreadsheet does not prioritize urgent requests, guarantee stock conservation, or prevent two volunteers from claiming the same route. FrostLink generates a feasible allocation and manages a delivery through a controlled state machine.
