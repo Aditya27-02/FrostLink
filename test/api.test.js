@@ -2,8 +2,8 @@ const {test}=require("node:test");
 const assert=require("node:assert/strict");
 const fs=require("node:fs"),os=require("node:os"),path=require("node:path");
 const {createApp}=require("../server");
-async function app(t,file=null){
- const server=createApp({file});await new Promise(r=>server.listen(0,"127.0.0.1",r));t.after(()=>new Promise(r=>server.close(r)));
+async function app(t,file=null,initial){
+ const server=createApp({file,initial});await new Promise(r=>server.listen(0,"127.0.0.1",r));t.after(()=>new Promise(r=>server.close(r)));
  const base="http://127.0.0.1:"+server.address().port;
  return {get:async()=>await (await fetch(base+"/api/state")).json(),post:async(endpoint,input)=>{const r=await fetch(base+"/api/"+endpoint,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(input)});return {status:r.status,data:await r.json()}}};
 }
@@ -52,4 +52,15 @@ test("non-string identities return unauthorized without changing state",async t=
   assert.equal((await a.post("plan",{actor,revision:0})).status,401);
  }
  assert.deepEqual(await a.get(),before);
+});
+test("a zero-delivery plan cannot be applied twice",async t=>{
+ const initial=require("../data").seed();initial.routes=[];
+ const a=await app(t,null,initial);
+ assert.equal((await a.post("plan",{actor:"coordinator",revision:0})).status,200);
+ const planned=await a.get();
+ assert.equal(planned.plan.sent,0);
+ assert.equal(planned.deliveries.length,0);
+ assert.equal(planned.revision,1);
+ assert.equal((await a.post("plan",{actor:"coordinator",revision:1})).status,409);
+ assert.deepEqual(await a.get(),planned);
 });

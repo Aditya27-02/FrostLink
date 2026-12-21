@@ -36,7 +36,7 @@ function createApp({file=path.join(__dirname,"state.json"),initial=seed()}={}){
    if(!result.allow){audit(next,input.actor,action,delivery.id,result);persist(next);return reply(res,403,{error:"Cedar denied this action",authorization:result,state:next});}
    if(!Number.isInteger(input.revision)||input.revision!==state.revision)return reply(res,409,{error:"Board changed. Refresh and retry.",state});
    if(isPlan){
-    if(next.deliveries.length)return reply(res,409,{error:"A plan already exists. No duplicate reservations.",state});
+    if(next.plan||next.deliveries.length)return reply(res,409,{error:"A plan already exists. No duplicate reservations.",state});
     const resultPlan=allocate(next.depots,next.shelters,next.routes);
     next.deliveries=resultPlan.assignments.map((a,i)=>({...a,id:"FL-"+String(i+1).padStart(2,"0"),status:"offered",assignee:""}));
     next.plan={sent:resultPlan.sent,blanketKm:resultPlan.blanketKm,unmet:resultPlan.unmet};
