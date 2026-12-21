@@ -33,3 +33,16 @@ test("release permits another volunteer and persisted state survives server rest
 test("malformed identities and actions are rejected",async t=>{
  const a=await app(t);assert.equal((await a.post("plan",{actor:"constructor",revision:0})).status,401);assert.equal((await a.post("plan",{actor:"unknown",revision:0})).status,401);assert.equal((await a.post("transition",{actor:"maya",action:"hack",revision:0})).status,400);
 });
+test("request size limit counts UTF-8 bytes",async t=>{
+ const a=await app(t);
+ const input={actor:"coordinator",revision:0,padding:""};
+ const overhead=Buffer.byteLength(JSON.stringify(input));
+ const paddingBytes=16000-overhead;
+ input.padding="é".repeat(Math.floor(paddingBytes/2))+"x".repeat(paddingBytes%2)+"x";
+ assert.equal(Buffer.byteLength(JSON.stringify(input)),16001);
+ assert.equal((await a.post("plan",input)).status,413);
+ assert.equal((await a.get()).revision,0);
+ input.padding=input.padding.slice(0,-1);
+ assert.equal(Buffer.byteLength(JSON.stringify(input)),16000);
+ assert.equal((await a.post("plan",input)).status,200);
+});
