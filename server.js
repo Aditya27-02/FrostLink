@@ -21,9 +21,10 @@ function createApp({file=path.join(__dirname,"state.json"),initial=seed()}={}){
     res.writeHead(200,{"content-type":"text/html; charset=utf-8","cache-control":"no-store"});return res.end(fs.readFileSync(path.join(__dirname,"public","index.html")));
    }
    if(req.method!=="POST"||!["/api/plan","/api/transition"].includes(url.pathname))return reply(res,404,{error:"Not found"});
-   let body="";for await(const chunk of req){body+=chunk;if(body.length>16000)return reply(res,413,{error:"Request too large"});}
-   let input;try{input=JSON.parse(body);}catch{return reply(res,400,{error:"Invalid JSON"});}
-   if(!input||typeof input!=="object"||!Object.hasOwn(actors,input.actor))return reply(res,401,{error:"Select a known demo actor"});
+   const chunks=[];let bytes=0;
+   for await(const chunk of req){bytes+=chunk.length;if(bytes>16000)return reply(res,413,{error:"Request too large"});chunks.push(chunk);}
+   let input;try{input=JSON.parse(Buffer.concat(chunks,bytes).toString("utf8"));}catch{return reply(res,400,{error:"Invalid JSON"});}
+   if(!input||typeof input!=="object"||typeof input.actor!=="string"||!Object.hasOwn(actors,input.actor))return reply(res,401,{error:"Select a known demo actor"});
    const next=structuredClone(state);
    const isPlan=url.pathname==="/api/plan";
    const action=isPlan?"plan":input.action;
@@ -35,7 +36,7 @@ function createApp({file=path.join(__dirname,"state.json"),initial=seed()}={}){
    if(!result.allow){audit(next,input.actor,action,delivery.id,result);persist(next);return reply(res,403,{error:"Cedar denied this action",authorization:result,state:next});}
    if(!Number.isInteger(input.revision)||input.revision!==state.revision)return reply(res,409,{error:"Board changed. Refresh and retry.",state});
    if(isPlan){
-    if(next.deliveries.length)return reply(res,409,{error:"A plan already exists. No duplicate reservations.",state});
+    if(next.plan||next.deliveries.length)return reply(res,409,{error:"A plan already exists. No duplicate reservations.",state});
     const resultPlan=allocate(next.depots,next.shelters,next.routes);
     next.deliveries=resultPlan.assignments.map((a,i)=>({...a,id:"FL-"+String(i+1).padStart(2,"0"),status:"offered",assignee:""}));
     next.plan={sent:resultPlan.sent,blanketKm:resultPlan.blanketKm,unmet:resultPlan.unmet};

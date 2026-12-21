@@ -37,3 +37,8 @@ test("Cedar limits delivery/release to owner and blocks closed or unknown actors
  assert.equal(decide("maya","claim",{...r,status:"delivered"}).allow,false);
  assert.equal(decide("constructor","claim",r).allow,false);
 });
+test("authorization rejects non-string actors without coercion",()=>{
+ for(const actor of [null,42,["coordinator"],{toString:null,valueOf:null}]){
+  assert.deepEqual(decide(actor,"plan",{id:"board"}),{allow:false,reason:[],error:"Unknown demo actor"});
+ }
+});
