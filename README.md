@@ -145,6 +145,21 @@ To reset the sample, stop the server, remove the generated `state.json` file and
 
 State-changing requests include a demo actor and the current board revision. Delivery transitions additionally specify a delivery ID and action. Read the latest revision from `/api/state` before sending a mutation. The API returns `403` for policy denials and `409` for stale revisions or duplicate plan creation.
 
+### Troubleshoot a refused action
+
+Read the board and policy without changing the demo state. Run these commands in a second terminal while the server is running.
+
+```bash
+curl -fsS http://127.0.0.1:4173/api/state
+curl -fsS http://127.0.0.1:4173/api/policy
+```
+
+| Response | What to check |
+| :--- | :--- |
+| 403 · Cedar denied the action | Inspect the response’s `authorization` and the newest entry in `state.audit`. Check the actor and who owns the delivery. |
+| 409 · Board changed | Read the latest `revision` and check whether the delivery is still available before retrying. |
+| 409 · Plan already exists | Use the existing delivery queue. Retrying with a newer revision would still duplicate reservations. |
+
 ## Testing
 
 ```bash
