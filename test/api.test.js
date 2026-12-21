@@ -46,3 +46,10 @@ test("request size limit counts UTF-8 bytes",async t=>{
  assert.equal(Buffer.byteLength(JSON.stringify(input)),16000);
  assert.equal((await a.post("plan",input)).status,200);
 });
+test("non-string identities return unauthorized without changing state",async t=>{
+ const a=await app(t),before=await a.get();
+ for(const actor of [null,42,["coordinator"],{toString:null,valueOf:null}]){
+  assert.equal((await a.post("plan",{actor,revision:0})).status,401);
+ }
+ assert.deepEqual(await a.get(),before);
+});

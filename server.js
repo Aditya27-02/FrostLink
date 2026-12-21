@@ -24,7 +24,7 @@ function createApp({file=path.join(__dirname,"state.json"),initial=seed()}={}){
    const chunks=[];let bytes=0;
    for await(const chunk of req){bytes+=chunk.length;if(bytes>16000)return reply(res,413,{error:"Request too large"});chunks.push(chunk);}
    let input;try{input=JSON.parse(Buffer.concat(chunks,bytes).toString("utf8"));}catch{return reply(res,400,{error:"Invalid JSON"});}
-   if(!input||typeof input!=="object"||!Object.hasOwn(actors,input.actor))return reply(res,401,{error:"Select a known demo actor"});
+   if(!input||typeof input!=="object"||typeof input.actor!=="string"||!Object.hasOwn(actors,input.actor))return reply(res,401,{error:"Select a known demo actor"});
    const next=structuredClone(state);
    const isPlan=url.pathname==="/api/plan";
    const action=isPlan?"plan":input.action;
