@@ -67,3 +67,11 @@ test("blanket counts and priority weights are nonnegative integers",()=>{
  }
  assert.equal(allocate([depot],[shelter],[{depot:"D",shelter:"S",km:0}]).sent,1);
 });
+test("invalid radii and unsafe scaled costs fail before shortest-path search",()=>{
+ const {depots,shelters,routes}=seed();
+ for(const radius of [NaN,Infinity,-1,null,"8"])
+  assert.throws(()=>allocate(depots,shelters,routes,radius),/radius/);
+ assert.throws(()=>allocate([{id:"D",stock:Number.MAX_SAFE_INTEGER}],shelters,[]),/precision/);
+ assert.throws(()=>allocate(depots,[{id:"S",need:1,priority:Number.MAX_SAFE_INTEGER}],[]),/precision/);
+ assert.equal(allocate(depots,shelters,routes,0).sent,0);
+});

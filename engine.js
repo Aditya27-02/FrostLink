@@ -15,7 +15,12 @@ function allocate(depots,shelters,routes,maxDistance=8){
   adj[a].push(f);adj[b].push(r);return f;
  }
  depots.forEach((d,i)=>add(source,i,d.stock,0));
- const total=depots.reduce((s,d)=>s+d.stock,0), priorityScale=(Math.ceil(maxDistance*10)+1)*(total+1);
+ if(!Number.isFinite(maxDistance)||maxDistance<0)throw new RangeError("Invalid delivery radius");
+ const total=depots.reduce((s,d)=>s+d.stock,0);
+ const priorityScale=(Math.ceil(maxDistance*10)+1)*(total+1);
+ // Leave room for the entire distance term along a residual path.
+ if(!Number.isSafeInteger(priorityScale)||shelters.some(s=>!Number.isSafeInteger((s.priority+1)*priorityScale)))
+  throw new RangeError("Allocation costs exceed safe integer precision");
  const demand=shelters.map((s,j)=>add(depots.length+j,sink,s.need,-s.priority*priorityScale));
  for(const route of routes){
   const i=depots.findIndex(d=>d.id===route.depot),j=shelters.findIndex(s=>s.id===route.shelter);
