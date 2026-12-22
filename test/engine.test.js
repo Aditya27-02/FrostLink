@@ -42,3 +42,11 @@ test("authorization rejects non-string actors without coercion",()=>{
   assert.deepEqual(decide(actor,"plan",{id:"board"}),{allow:false,reason:[],error:"Unknown demo actor"});
  }
 });
+test("only measured distances qualify, including zero and the radius boundary",()=>{
+ const depots=[{id:"D",stock:2}],shelters=[{id:"S",need:2,priority:1}];
+ const routes=[null,"1",false,undefined,NaN,Infinity,-1,9,0,8].map(km=>({depot:"D",shelter:"S",km}));
+ const result=allocate(depots,shelters,routes);
+ assert.deepEqual(result.assignments,[{depot:"D",shelter:"S",km:0,quantity:2}]);
+ assert.equal(allocate(depots,shelters,routes.slice(0,-2)).sent,0);
+ assert.equal(allocate(depots,shelters,routes.slice(-1)).blanketKm,16);
+});

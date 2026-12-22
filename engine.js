@@ -12,7 +12,7 @@ function allocate(depots,shelters,routes,maxDistance=8){
  shelters.forEach((s,j)=>add(depots.length+j,sink,s.need,-s.priority*priorityScale));
  for(const route of routes){
   const i=depots.findIndex(d=>d.id===route.depot),j=shelters.findIndex(s=>s.id===route.shelter);
-  if(i<0||j<0||route.km>maxDistance||route.km<0)continue;
+  if(i<0||j<0||!Number.isFinite(route.km)||route.km>maxDistance||route.km<0)continue;
   const f=add(i,depots.length+j,Math.min(depots[i].stock,shelters[j].need),Math.round(route.km*10));
   edges.push({route,f});
  }
