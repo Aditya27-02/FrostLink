@@ -84,3 +84,11 @@ test("simultaneous plans reserve stock once and only one survives restart",async
  const restarted=await app(t,file);
  assert.deepEqual(await restarted.get(),board);
 });
+test("malformed request targets return a client error and leave the board intact",async t=>{
+ const a=await app(t),before=await a.get();
+ const status=await new Promise((resolve,reject)=>{
+  require("node:http").get(a.base+"//[",r=>{r.resume();resolve(r.statusCode);}).on("error",reject);
+ });
+ assert.equal(status,400);
+ assert.deepEqual(await a.get(),before);
+});

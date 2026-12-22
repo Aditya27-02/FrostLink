@@ -14,7 +14,9 @@ function createApp({file=path.join(__dirname,"state.json"),initial=seed()}={}){
  const audit=(next,actor,action,id,result)=>{next.audit.unshift({time:new Date().toISOString(),actor,action,id,decision:result.allow?"ALLOW":"DENY",policy:result.reason,revision:next.revision});next.audit=next.audit.slice(0,50);};
  const server=http.createServer(async(req,res)=>{
   try{
-   const url=new URL(req.url,"http://localhost");
+   let url;
+   try{url=new URL(req.url,"http://localhost");}
+   catch{return reply(res,400,{error:"Invalid request target"});}
    if(req.method==="GET"&&url.pathname==="/api/state")return reply(res,200,{...state,actors});
    if(req.method==="GET"&&url.pathname==="/api/policy")return reply(res,200,{engine:"Cedar WASM 4.16.0",policy:fs.readFileSync(path.join(__dirname,"policy.cedar"),"utf8")});
    if(req.method==="GET"&&url.pathname==="/"){
