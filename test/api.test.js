@@ -158,3 +158,11 @@ test("audit retention drops the oldest decisions without advancing revision on d
  assert.equal(audit[0].revision,1);
  assert.ok(audit.slice(1).every((entry,i)=>entry.decision==="DENY"&&entry.revision===0&&entry.actor===(i%2?"maya":"rohan")));
 });
+test("the policy viewer returns the policy loaded by the decision engine",async t=>{
+ const a=await app(t);
+ const response=await fetch(a.base+"/api/policy");
+ assert.equal(response.status,200);
+ const {policy}=await response.json();
+ assert.equal(policy,require("../auth").policies);
+ assert.match(policy,/coordinator-plan/);
+});

@@ -3,7 +3,7 @@ const fs=require("node:fs");
 const path=require("node:path");
 const {seed,actors}=require("./data");
 const {allocate}=require("./engine");
-const {decide}=require("./auth");
+const {decide,policies}=require("./auth");
 function createApp({file=path.join(__dirname,"state.json"),initial=seed()}={}){
  let state=file&&fs.existsSync(file)?JSON.parse(fs.readFileSync(file,"utf8")):structuredClone(initial);
  function persist(next){
@@ -27,7 +27,7 @@ function createApp({file=path.join(__dirname,"state.json"),initial=seed()}={}){
     return reply(res,405,{error:"Method not allowed"});
    }
    if(url.pathname==="/api/state")return reply(res,200,snapshot(state));
-   if(url.pathname==="/api/policy")return reply(res,200,{engine:"Cedar WASM 4.16.0",policy:fs.readFileSync(path.join(__dirname,"policy.cedar"),"utf8")});
+   if(url.pathname==="/api/policy")return reply(res,200,{engine:"Cedar WASM 4.16.0",policy:policies});
    if(url.pathname==="/"){
     res.writeHead(200,{"content-type":"text/html; charset=utf-8","cache-control":"no-store"});return res.end(fs.readFileSync(path.join(__dirname,"public","index.html")));
    }
