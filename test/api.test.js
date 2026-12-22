@@ -5,7 +5,7 @@ const {createApp}=require("../server");
 async function app(t,file=null,initial){
  const server=createApp({file,initial});await new Promise(r=>server.listen(0,"127.0.0.1",r));t.after(()=>new Promise(r=>server.close(r)));
  const base="http://127.0.0.1:"+server.address().port;
- return {get:async()=>await (await fetch(base+"/api/state")).json(),post:async(endpoint,input)=>{const r=await fetch(base+"/api/"+endpoint,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(input)});return {status:r.status,data:await r.json()}}};
+ return {base,get:async()=>await (await fetch(base+"/api/state")).json(),post:async(endpoint,input)=>{const r=await fetch(base+"/api/"+endpoint,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(input)});return {status:r.status,data:await r.json()}}};
 }
 test("plan, concurrent claim, ownership denial, delivery and audit",async t=>{
  const a=await app(t);
@@ -63,4 +63,11 @@ test("a zero-delivery plan cannot be applied twice",async t=>{
  assert.equal(planned.revision,1);
  assert.equal((await a.post("plan",{actor:"coordinator",revision:1})).status,409);
  assert.deepEqual(await a.get(),planned);
+});
+test("invalid UTF-8 in JSON cannot commit a plan",async t=>{
+ const a=await app(t),before=await a.get();
+ const body=Buffer.concat([Buffer.from('{"actor":"coordinator","revision":0,"note":"'),Buffer.from([0xff]),Buffer.from('"}')]);
+ const response=await fetch(a.base+"/api/plan",{method:"POST",headers:{"content-type":"application/json"},body});
+ assert.equal(response.status,400);
+ assert.deepEqual(await a.get(),before);
 });
