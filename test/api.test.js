@@ -130,3 +130,17 @@ test("a failed save leaves memory unchanged and the same revision can be retried
  assert.equal(persisted.audit.length,1);
  assert.equal(fs.existsSync(file+".tmp"),false);
 });
+test("competing claims on different deliveries cannot overwrite a newer revision",async t=>{
+ const a=await app(t);
+ await a.post("plan",{actor:"coordinator",revision:0});
+ const board=await a.get();
+ const requests=["maya","rohan"].map((actor,i)=>({actor,id:board.deliveries[i].id,action:"claim",revision:1}));
+ const replies=await Promise.all(requests.map(request=>a.post("transition",request)));
+ assert.deepEqual(replies.map(r=>r.status).sort(),[200,409]);
+ const stale=replies.findIndex(r=>r.status===409);
+ assert.deepEqual(replies[stale].data.state,await a.get());
+ assert.equal((await a.post("transition",{...requests[stale],revision:2})).status,200);
+ const final=await a.get();
+ assert.equal(final.revision,3);
+ for(const {id,actor} of requests)assert.equal(final.deliveries.find(d=>d.id===id).assignee,actor);
+});
