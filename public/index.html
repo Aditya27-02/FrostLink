@@ -29,7 +29,7 @@ const total=(arr,key)=>arr.reduce((s,x)=>s+x[key],0);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const actor=()=>$("actor").value;
 function notice(text,fail=false){$("notice").textContent=text;$("notice").className="notice active "+(fail?"fail":"ok");}
-async function load(){try{const r=await fetch("/api/state");if(!r.ok)throw Error("Cannot load board");state=await r.json();render()}catch(e){notice(e.message,true)}}
+async function load(){try{const r=await fetch("/api/state");if(!r.ok)throw Error("Cannot load board");const board=await r.json();if(!state||board.revision>=state.revision){state=board;render()}}catch(e){notice(e.message,true)}}
 function name(id){return [...state.depots,...state.shelters].find(x=>x.id===id)?.name||id}
 function metric(label,val,detail,color=""){return '<div class="metric"><small>'+label+'</small><div class="value '+color+'">'+val+'</div><small>'+detail+'</small></div>'}
 function render(){
@@ -51,7 +51,7 @@ function renderMap(){
  for(const p of points){const pin=document.createElement("div");pin.className="pin"+(p.id.startsWith("S")?" shelter":"");pin.style.left=p.x+"%";pin.style.top=p.y+"%";pin.textContent=p.id;pin.title=p.name;map.append(pin);const label=document.createElement("div");label.className="map-label";label.style.left=p.x+"%";label.style.top=p.y+"%";label.textContent=p.name.split(" ").slice(0,2).join(" ");map.append(label)}
 }
 async function mutate(endpoint,input){
- try{const r=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({actor:actor(),revision:state.revision,...input})});const data=await r.json();if(!r.ok){notice(data.error,true)}else notice("Cedar allowed "+(input.action||"allocation")+". Board updated to revision "+data.state.revision+".");await load();}catch(e){notice(e.message,true)}
+ try{const r=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({actor:actor(),revision:state.revision,...input})});const data=await r.json();if(!r.ok){notice(data.error,true)}else notice("Cedar allowed "+(input.action||"allocation")+". Board updated to revision "+data.state.revision+".");if(data.state){if(!state||data.state.revision>=state.revision){state=data.state;render()}}else await load();}catch(e){notice(e.message,true)}
 }
 $("plan").addEventListener("click",()=>mutate("/api/plan",{}));$("refresh").addEventListener("click",load);$("actor").addEventListener("change",()=>{notice("Switched to "+$("actor").selectedOptions[0].text+". Demo identities only.");render()});
 $("queue").addEventListener("click",e=>{const b=e.target.closest("button[data-action]");if(b)mutate("/api/transition",{action:b.dataset.action,id:b.dataset.id})});
