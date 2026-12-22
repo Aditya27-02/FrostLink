@@ -92,3 +92,19 @@ test("malformed request targets return a client error and leave the board intact
  assert.equal(status,400);
  assert.deepEqual(await a.get(),before);
 });
+test("HEAD mirrors readable routes and unsupported methods advertise allowed verbs",async t=>{
+ const a=await app(t);
+ for(const path of ["/","/api/state","/api/policy"]){
+  const head=await fetch(a.base+path,{method:"HEAD"});
+  assert.equal(head.status,200);
+  assert.equal(head.headers.get("cache-control"),"no-store");
+  assert.equal(await head.text(),"");
+ }
+ for(const [path,allow] of [["/api/state","GET, HEAD"],["/api/plan","POST"],["/api/transition","POST"]]){
+  const r=await fetch(a.base+path,{method:"PUT"});
+  assert.equal(r.status,405);
+  assert.equal(r.headers.get("allow"),allow);
+ }
+ assert.equal((await fetch(a.base+"/unknown")).status,404);
+ assert.equal((await a.get()).revision,0);
+});

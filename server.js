@@ -17,12 +17,19 @@ function createApp({file=path.join(__dirname,"state.json"),initial=seed()}={}){
    let url;
    try{url=new URL(req.url,"http://localhost");}
    catch{return reply(res,400,{error:"Invalid request target"});}
-   if(req.method==="GET"&&url.pathname==="/api/state")return reply(res,200,{...state,actors});
-   if(req.method==="GET"&&url.pathname==="/api/policy")return reply(res,200,{engine:"Cedar WASM 4.16.0",policy:fs.readFileSync(path.join(__dirname,"policy.cedar"),"utf8")});
-   if(req.method==="GET"&&url.pathname==="/"){
+   const read=["/","/api/state","/api/policy"].includes(url.pathname);
+   const write=["/api/plan","/api/transition"].includes(url.pathname);
+   if(!read&&!write)return reply(res,404,{error:"Not found"});
+   const allowed=read?["GET","HEAD"]:["POST"];
+   if(!allowed.includes(req.method)){
+    res.setHeader("Allow",allowed.join(", "));
+    return reply(res,405,{error:"Method not allowed"});
+   }
+   if(url.pathname==="/api/state")return reply(res,200,{...state,actors});
+   if(url.pathname==="/api/policy")return reply(res,200,{engine:"Cedar WASM 4.16.0",policy:fs.readFileSync(path.join(__dirname,"policy.cedar"),"utf8")});
+   if(url.pathname==="/"){
     res.writeHead(200,{"content-type":"text/html; charset=utf-8","cache-control":"no-store"});return res.end(fs.readFileSync(path.join(__dirname,"public","index.html")));
    }
-   if(req.method!=="POST"||!["/api/plan","/api/transition"].includes(url.pathname))return reply(res,404,{error:"Not found"});
    const chunks=[];let bytes=0;
    for await(const chunk of req){bytes+=chunk.length;if(bytes>16000)return reply(res,413,{error:"Request too large"});chunks.push(chunk);}
    let input;try{input=JSON.parse(new TextDecoder("utf-8",{fatal:true,ignoreBOM:true}).decode(Buffer.concat(chunks,bytes)));}catch{return reply(res,400,{error:"Invalid JSON"});}
