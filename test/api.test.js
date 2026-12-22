@@ -84,3 +84,85 @@ test("simultaneous plans reserve stock once and only one survives restart",async
  const restarted=await app(t,file);
  assert.deepEqual(await restarted.get(),board);
 });
+test("malformed request targets return a client error and leave the board intact",async t=>{
+ const a=await app(t),before=await a.get();
+ const status=await new Promise((resolve,reject)=>{
+  require("node:http").get(a.base+"//[",r=>{r.resume();resolve(r.statusCode);}).on("error",reject);
+ });
+ assert.equal(status,400);
+ assert.deepEqual(await a.get(),before);
+});
+test("HEAD mirrors readable routes and unsupported methods advertise allowed verbs",async t=>{
+ const a=await app(t);
+ for(const path of ["/","/api/state","/api/policy"]){
+  const head=await fetch(a.base+path,{method:"HEAD"});
+  assert.equal(head.status,200);
+  assert.equal(head.headers.get("cache-control"),"no-store");
+  assert.equal(await head.text(),"");
+ }
+ for(const [path,allow] of [["/api/state","GET, HEAD"],["/api/plan","POST"],["/api/transition","POST"]]){
+  const r=await fetch(a.base+path,{method:"PUT"});
+  assert.equal(r.status,405);
+  assert.equal(r.headers.get("allow"),allow);
+ }
+ assert.equal((await fetch(a.base+"/unknown")).status,404);
+ assert.equal((await a.get()).revision,0);
+});
+test("mutation snapshots have the same shape and audit trail as GET state",async t=>{
+ const a=await app(t);
+ for(const [actor,revision,status] of [["maya",0,403],["coordinator",0,200],["coordinator",0,409],["coordinator",1,409]]){
+  const response=await a.post("plan",{actor,revision});
+  assert.equal(response.status,status);
+  assert.deepEqual(response.data.state,await a.get());
+ }
+});
+test("a failed save leaves memory unchanged and the same revision can be retried",async t=>{
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),"frostlink-retry-"));
+ t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ const dir=path.join(root,"board"),file=path.join(dir,"state.json");
+ const a=await app(t,file),before=await a.get(),input={actor:"coordinator",revision:0};
+ assert.equal((await a.post("plan",input)).status,500);
+ assert.deepEqual(await a.get(),before);
+ fs.mkdirSync(dir);
+ assert.equal((await a.post("plan",input)).status,200);
+ const persisted=JSON.parse(fs.readFileSync(file,"utf8"));
+ assert.equal(persisted.revision,1);
+ assert.equal(persisted.audit.length,1);
+ assert.equal(fs.existsSync(file+".tmp"),false);
+});
+test("competing claims on different deliveries cannot overwrite a newer revision",async t=>{
+ const a=await app(t);
+ await a.post("plan",{actor:"coordinator",revision:0});
+ const board=await a.get();
+ const requests=["maya","rohan"].map((actor,i)=>({actor,id:board.deliveries[i].id,action:"claim",revision:1}));
+ const replies=await Promise.all(requests.map(request=>a.post("transition",request)));
+ assert.deepEqual(replies.map(r=>r.status).sort(),[200,409]);
+ const stale=replies.findIndex(r=>r.status===409);
+ assert.deepEqual(replies[stale].data.state,await a.get());
+ assert.equal((await a.post("transition",{...requests[stale],revision:2})).status,200);
+ const final=await a.get();
+ assert.equal(final.revision,3);
+ for(const {id,actor} of requests)assert.equal(final.deliveries.find(d=>d.id===id).assignee,actor);
+});
+test("audit retention drops the oldest decisions without advancing revision on denials",async t=>{
+ const a=await app(t);
+ for(let i=0;i<51;i++){
+  const result=await a.post("plan",{actor:i%2?"maya":"rohan",revision:0});
+  assert.equal(result.status,403);
+ }
+ await a.post("plan",{actor:"coordinator",revision:0});
+ const {audit,revision}=await a.get();
+ assert.equal(revision,1);
+ assert.equal(audit.length,50);
+ assert.equal(audit[0].decision,"ALLOW");
+ assert.equal(audit[0].revision,1);
+ assert.ok(audit.slice(1).every((entry,i)=>entry.decision==="DENY"&&entry.revision===0&&entry.actor===(i%2?"maya":"rohan")));
+});
+test("the policy viewer returns the policy loaded by the decision engine",async t=>{
+ const a=await app(t);
+ const response=await fetch(a.base+"/api/policy");
+ assert.equal(response.status,200);
+ const {policy}=await response.json();
+ assert.equal(policy,require("../auth").policies);
+ assert.match(policy,/coordinator-plan/);
+});

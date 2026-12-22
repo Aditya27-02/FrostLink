@@ -19,4 +19,4 @@ function decide(actor,action,resource){
  return {allow:result.response.decision==="allow"&&errors.length===0,reason:result.response.diagnostics.reason,error:errors.length?"Policy evaluation error":null};
  }catch{return {allow:false,reason:[],error:"Policy engine unavailable"}}
 }
-module.exports={decide};
+module.exports={decide,policies};

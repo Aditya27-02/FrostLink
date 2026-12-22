@@ -145,13 +145,17 @@ To reset the sample, stop the server, remove the generated `state.json` file and
 
 State-changing requests include a demo actor and the current board revision. Delivery transitions additionally specify a delivery ID and action. Read the latest revision from `/api/state` before sending a mutation. The API returns `403` for policy denials and `409` for stale revisions or duplicate plan creation.
 
+Read endpoints also support `HEAD`. A known endpoint with an unsupported method returns `405` and an `Allow` header. An unknown path returns `404`.
+
+Send a UTF-8 JSON body of at most 16,000 bytes. Malformed JSON or UTF-8 returns `400`, and oversized requests return `413`. A successful mutation, a policy denial, or a revision conflict includes a complete board snapshot in `state`. After a conflict, inspect that snapshot before deciding whether to retry. The audit panel retains the latest 50 decisions.
+
 ## Testing
 
 ```bash
 npm test
 ```
 
-The repository contains nine automated tests covering:
+The automated tests cover:
 
 - Stock conservation, demand limits, priority coverage and distance constraints.
 - Residual rerouting and disconnected networks.
