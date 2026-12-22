@@ -116,3 +116,17 @@ test("mutation snapshots have the same shape and audit trail as GET state",async
   assert.deepEqual(response.data.state,await a.get());
  }
 });
+test("a failed save leaves memory unchanged and the same revision can be retried",async t=>{
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),"frostlink-retry-"));
+ t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ const dir=path.join(root,"board"),file=path.join(dir,"state.json");
+ const a=await app(t,file),before=await a.get(),input={actor:"coordinator",revision:0};
+ assert.equal((await a.post("plan",input)).status,500);
+ assert.deepEqual(await a.get(),before);
+ fs.mkdirSync(dir);
+ assert.equal((await a.post("plan",input)).status,200);
+ const persisted=JSON.parse(fs.readFileSync(file,"utf8"));
+ assert.equal(persisted.revision,1);
+ assert.equal(persisted.audit.length,1);
+ assert.equal(fs.existsSync(file+".tmp"),false);
+});
