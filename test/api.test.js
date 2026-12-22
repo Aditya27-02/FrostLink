@@ -71,3 +71,16 @@ test("invalid UTF-8 in JSON cannot commit a plan",async t=>{
  assert.equal(response.status,400);
  assert.deepEqual(await a.get(),before);
 });
+test("simultaneous plans reserve stock once and only one survives restart",async t=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),"frostlink-race-"));
+ t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ const file=path.join(dir,"state.json"),a=await app(t,file);
+ const responses=await Promise.all(Array.from({length:5},()=>a.post("plan",{actor:"coordinator",revision:0})));
+ assert.deepEqual(responses.map(r=>r.status).sort(),[200,409,409,409,409]);
+ const board=await a.get();
+ assert.equal(board.revision,1);
+ assert.equal(board.audit.length,1);
+ assert.equal(board.deliveries.reduce((sum,d)=>sum+d.quantity,0),board.plan.sent);
+ const restarted=await app(t,file);
+ assert.deepEqual(await restarted.get(),board);
+});
