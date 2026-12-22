@@ -9,10 +9,10 @@ function allocate(depots,shelters,routes,maxDistance=8){
  }
  depots.forEach((d,i)=>add(source,i,d.stock,0));
  const total=depots.reduce((s,d)=>s+d.stock,0), priorityScale=(Math.ceil(maxDistance*10)+1)*(total+1);
- shelters.forEach((s,j)=>add(depots.length+j,sink,s.need,-s.priority*priorityScale));
+ const demand=shelters.map((s,j)=>add(depots.length+j,sink,s.need,-s.priority*priorityScale));
  for(const route of routes){
   const i=depots.findIndex(d=>d.id===route.depot),j=shelters.findIndex(s=>s.id===route.shelter);
-  if(i<0||j<0||route.km>maxDistance||route.km<0)continue;
+  if(i<0||j<0||!Number.isFinite(route.km)||route.km>maxDistance||route.km<0)continue;
   const f=add(i,depots.length+j,Math.min(depots[i].stock,shelters[j].need),Math.round(route.km*10));
   edges.push({route,f});
  }
@@ -34,6 +34,6 @@ function allocate(depots,shelters,routes,maxDistance=8){
   sent+=amount;
  }
  const assignments=edges.filter(({f})=>f.initial-f.cap>0).map(({route,f})=>({...route,quantity:f.initial-f.cap}));
- return {sent,assignments,blanketKm:Number(assignments.reduce((v,a)=>v+a.km*a.quantity,0).toFixed(1)),unmet:shelters.map(s=>({id:s.id,quantity:s.need-assignments.filter(a=>a.shelter===s.id).reduce((v,a)=>v+a.quantity,0)}))};
+ return {sent,assignments,blanketKm:Number(assignments.reduce((v,a)=>v+a.km*a.quantity,0).toFixed(1)),unmet:shelters.map((s,j)=>({id:s.id,quantity:demand[j].cap}))};
 }
 module.exports={allocate};
