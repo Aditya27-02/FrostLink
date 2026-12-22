@@ -65,6 +65,8 @@ The sample plan covers **100% of priority-5 demand** and approximately **76.6% o
 
 The core engine implements **min-cost maximum-flow** using successive shortest augmenting paths and residual edges.
 
+Use distinct IDs within each location list. Counts and priority weights must be nonnegative safe integers. The radius must be a finite, nonnegative number in kilometers. Invalid inputs or unsafe cost scales raise an error. Routes with unknown endpoints, invalid distances or distances outside the radius are ignored. Distance costs are rounded to the nearest tenth of a kilometer per route.
+
 1. Model collection points, shelters, and feasible routes as a directed flow network.
 2. Use depot stock and shelter need as capacity constraints.
 3. Exclude routes outside the demonstration's 8 km radius.
