@@ -58,3 +58,12 @@ test("unmet quantities account for split deliveries and unreachable shelters",()
  assert.equal(result.sent,5);
  assert.deepEqual(result.unmet,[{id:"X",quantity:3},{id:"Y",quantity:1}]);
 });
+test("blanket counts and priority weights are nonnegative integers",()=>{
+ const depot={id:"D",stock:2},shelter={id:"S",need:1,priority:0};
+ for(const bad of [-1,1.5,"2",NaN,Infinity,null,Number.MAX_SAFE_INTEGER+1]){
+  assert.throws(()=>allocate([{...depot,stock:bad}],[shelter],[]),/stock/);
+  for(const key of ["need","priority"])
+   assert.throws(()=>allocate([depot],[{...shelter,[key]:bad}],[]),RangeError);
+ }
+ assert.equal(allocate([depot],[shelter],[{depot:"D",shelter:"S",km:0}]).sent,1);
+});

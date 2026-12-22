@@ -1,5 +1,12 @@
 // Successive shortest augmenting paths with residual arcs. All costs are integers.
 function allocate(depots,shelters,routes,maxDistance=8){
+ for(const {stock} of depots){
+  if(!Number.isSafeInteger(stock)||stock<0)throw new RangeError("Invalid depot stock");
+ }
+ for(const {need,priority} of shelters){
+  if(!Number.isSafeInteger(need)||need<0)throw new RangeError("Invalid shelter need");
+  if(!Number.isSafeInteger(priority)||priority<0)throw new RangeError("Invalid shelter priority");
+ }
  const n=depots.length+shelters.length+2, source=n-2,sink=n-1;
  const adj=Array.from({length:n},()=>[]), edges=[];
  function add(a,b,cap,cost){
