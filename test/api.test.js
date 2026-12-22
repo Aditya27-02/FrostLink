@@ -108,3 +108,11 @@ test("HEAD mirrors readable routes and unsupported methods advertise allowed ver
  assert.equal((await fetch(a.base+"/unknown")).status,404);
  assert.equal((await a.get()).revision,0);
 });
+test("mutation snapshots have the same shape and audit trail as GET state",async t=>{
+ const a=await app(t);
+ for(const [actor,revision,status] of [["maya",0,403],["coordinator",0,200],["coordinator",0,409],["coordinator",1,409]]){
+  const response=await a.post("plan",{actor,revision});
+  assert.equal(response.status,status);
+  assert.deepEqual(response.data.state,await a.get());
+ }
+});

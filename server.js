@@ -11,6 +11,7 @@ function createApp({file=path.join(__dirname,"state.json"),initial=seed()}={}){
   state=next;
  }
  const reply=(res,status,data)=>{res.writeHead(status,{"content-type":"application/json; charset=utf-8","cache-control":"no-store"});res.end(JSON.stringify(data));};
+ const snapshot=board=>({...board,actors});
  const audit=(next,actor,action,id,result)=>{next.audit.unshift({time:new Date().toISOString(),actor,action,id,decision:result.allow?"ALLOW":"DENY",policy:result.reason,revision:next.revision});next.audit=next.audit.slice(0,50);};
  const server=http.createServer(async(req,res)=>{
   try{
@@ -25,7 +26,7 @@ function createApp({file=path.join(__dirname,"state.json"),initial=seed()}={}){
     res.setHeader("Allow",allowed.join(", "));
     return reply(res,405,{error:"Method not allowed"});
    }
-   if(url.pathname==="/api/state")return reply(res,200,{...state,actors});
+   if(url.pathname==="/api/state")return reply(res,200,snapshot(state));
    if(url.pathname==="/api/policy")return reply(res,200,{engine:"Cedar WASM 4.16.0",policy:fs.readFileSync(path.join(__dirname,"policy.cedar"),"utf8")});
    if(url.pathname==="/"){
     res.writeHead(200,{"content-type":"text/html; charset=utf-8","cache-control":"no-store"});return res.end(fs.readFileSync(path.join(__dirname,"public","index.html")));
@@ -42,10 +43,10 @@ function createApp({file=path.join(__dirname,"state.json"),initial=seed()}={}){
    if(!delivery)return reply(res,404,{error:"Delivery not found"});
    // Cedar evaluation is against fresh authoritative server state, not client-supplied role/status.
    const result=decide(input.actor,action,delivery);
-   if(!result.allow){audit(next,input.actor,action,delivery.id,result);persist(next);return reply(res,403,{error:"Cedar denied this action",authorization:result,state:next});}
-   if(!Number.isInteger(input.revision)||input.revision!==state.revision)return reply(res,409,{error:"Board changed. Refresh and retry.",state});
+   if(!result.allow){audit(next,input.actor,action,delivery.id,result);persist(next);return reply(res,403,{error:"Cedar denied this action",authorization:result,state:snapshot(next)});}
+   if(!Number.isInteger(input.revision)||input.revision!==state.revision)return reply(res,409,{error:"Board changed. Refresh and retry.",state:snapshot(state)});
    if(isPlan){
-    if(next.plan||next.deliveries.length)return reply(res,409,{error:"A plan already exists. No duplicate reservations.",state});
+    if(next.plan||next.deliveries.length)return reply(res,409,{error:"A plan already exists. No duplicate reservations.",state:snapshot(state)});
     const resultPlan=allocate(next.depots,next.shelters,next.routes);
     next.deliveries=resultPlan.assignments.map((a,i)=>({...a,id:"FL-"+String(i+1).padStart(2,"0"),status:"offered",assignee:""}));
     next.plan={sent:resultPlan.sent,blanketKm:resultPlan.blanketKm,unmet:resultPlan.unmet};
@@ -54,7 +55,7 @@ function createApp({file=path.join(__dirname,"state.json"),initial=seed()}={}){
    else{delivery.status="offered";delivery.assignee="";}
    next.revision++;
    audit(next,input.actor,action,delivery.id,result);
-   persist(next);return reply(res,200,{authorization:result,state:next});
+   persist(next);return reply(res,200,{authorization:result,state:snapshot(next)});
   }catch(err){console.error(err.message);if(!res.headersSent)reply(res,500,{error:"Server error; no successful change reported"});}
  });
  return server;
