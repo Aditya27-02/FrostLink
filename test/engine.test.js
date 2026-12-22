@@ -75,3 +75,12 @@ test("invalid radii and unsafe scaled costs fail before shortest-path search",()
  assert.throws(()=>allocate(depots,[{id:"S",need:1,priority:Number.MAX_SAFE_INTEGER}],[]),/precision/);
  assert.equal(allocate(depots,shelters,routes,0).sent,0);
 });
+test("route indexes reject ambiguous locations and ignore missing endpoints",()=>{
+ const d={id:0,stock:2},s={id:0,need:2,priority:3};
+ assert.throws(()=>allocate([d,d],[s],[]),/duplicate/);
+ assert.throws(()=>allocate([d],[s,s],[]),/duplicate/);
+ assert.throws(()=>allocate([{stock:2}],[s],[]),/Missing/);
+ const route={depot:0,shelter:0,km:3};
+ const result=allocate([d],[s],[{...route,depot:1},{...route,shelter:1},route]);
+ assert.deepEqual(result.assignments,[{...route,quantity:2}]);
+});

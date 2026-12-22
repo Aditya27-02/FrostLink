@@ -1,3 +1,12 @@
+function indexLocations(locations){
+ const index=new Map();
+ locations.forEach(({id},i)=>{
+  if(id==null||id===""||index.has(id))throw new Error("Missing or duplicate location ID");
+  index.set(id,i);
+ });
+ return index;
+}
+
 // Successive shortest augmenting paths with residual arcs. All costs are integers.
 function allocate(depots,shelters,routes,maxDistance=8){
  for(const {stock} of depots){
@@ -22,9 +31,10 @@ function allocate(depots,shelters,routes,maxDistance=8){
  if(!Number.isSafeInteger(priorityScale)||shelters.some(s=>!Number.isSafeInteger((s.priority+1)*priorityScale)))
   throw new RangeError("Allocation costs exceed safe integer precision");
  const demand=shelters.map((s,j)=>add(depots.length+j,sink,s.need,-s.priority*priorityScale));
+ const depotIndex=indexLocations(depots),shelterIndex=indexLocations(shelters);
  for(const route of routes){
-  const i=depots.findIndex(d=>d.id===route.depot),j=shelters.findIndex(s=>s.id===route.shelter);
-  if(i<0||j<0||!Number.isFinite(route.km)||route.km>maxDistance||route.km<0)continue;
+  const i=depotIndex.get(route.depot),j=shelterIndex.get(route.shelter);
+  if(i===undefined||j===undefined||!Number.isFinite(route.km)||route.km>maxDistance||route.km<0)continue;
   const f=add(i,depots.length+j,Math.min(depots[i].stock,shelters[j].need),Math.round(route.km*10));
   edges.push({route,f});
  }
