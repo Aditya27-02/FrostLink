@@ -29,7 +29,16 @@ const total=(arr,key)=>arr.reduce((s,x)=>s+x[key],0);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const actor=()=>$("actor").value;
 function notice(text,fail=false){$("notice").textContent=text;$("notice").className="notice active "+(fail?"fail":"ok");}
-async function load(){try{const r=await fetch("/api/state");if(!r.ok)throw Error("Cannot load board");const board=await r.json();if(!state||board.revision>=state.revision){state=board;render()}}catch(e){notice(e.message,true)}}
+let latestRead=0;
+async function load(){
+ const read=++latestRead,previous=state;
+ try{
+  const r=await fetch("/api/state");
+  if(!r.ok)throw Error("Cannot load board");
+  const board=await r.json();
+  if(read===latestRead&&state===previous){state=board;render()}
+ }catch(e){if(read===latestRead&&state===previous)notice(e.message,true)}
+}
 function name(id){return [...state.depots,...state.shelters].find(x=>x.id===id)?.name||id}
 function metric(label,val,detail,color=""){return '<div class="metric"><small>'+label+'</small><div class="value '+color+'">'+val+'</div><small>'+detail+'</small></div>'}
 function render(){
