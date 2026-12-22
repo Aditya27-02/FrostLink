@@ -144,3 +144,17 @@ test("competing claims on different deliveries cannot overwrite a newer revision
  assert.equal(final.revision,3);
  for(const {id,actor} of requests)assert.equal(final.deliveries.find(d=>d.id===id).assignee,actor);
 });
+test("audit retention drops the oldest decisions without advancing revision on denials",async t=>{
+ const a=await app(t);
+ for(let i=0;i<51;i++){
+  const result=await a.post("plan",{actor:i%2?"maya":"rohan",revision:0});
+  assert.equal(result.status,403);
+ }
+ await a.post("plan",{actor:"coordinator",revision:0});
+ const {audit,revision}=await a.get();
+ assert.equal(revision,1);
+ assert.equal(audit.length,50);
+ assert.equal(audit[0].decision,"ALLOW");
+ assert.equal(audit[0].revision,1);
+ assert.ok(audit.slice(1).every((entry,i)=>entry.decision==="DENY"&&entry.revision===0&&entry.actor===(i%2?"maya":"rohan")));
+});
