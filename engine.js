@@ -1,5 +1,21 @@
+function indexLocations(locations){
+ const index=new Map();
+ locations.forEach(({id},i)=>{
+  if(id==null||id===""||index.has(id))throw new Error("Missing or duplicate location ID");
+  index.set(id,i);
+ });
+ return index;
+}
+
 // Successive shortest augmenting paths with residual arcs. All costs are integers.
 function allocate(depots,shelters,routes,maxDistance=8){
+ for(const {stock} of depots){
+  if(!Number.isSafeInteger(stock)||stock<0)throw new RangeError("Invalid depot stock");
+ }
+ for(const {need,priority} of shelters){
+  if(!Number.isSafeInteger(need)||need<0)throw new RangeError("Invalid shelter need");
+  if(!Number.isSafeInteger(priority)||priority<0)throw new RangeError("Invalid shelter priority");
+ }
  const n=depots.length+shelters.length+2, source=n-2,sink=n-1;
  const adj=Array.from({length:n},()=>[]), edges=[];
  function add(a,b,cap,cost){
@@ -8,11 +24,17 @@ function allocate(depots,shelters,routes,maxDistance=8){
   adj[a].push(f);adj[b].push(r);return f;
  }
  depots.forEach((d,i)=>add(source,i,d.stock,0));
- const total=depots.reduce((s,d)=>s+d.stock,0), priorityScale=(Math.ceil(maxDistance*10)+1)*(total+1);
+ if(!Number.isFinite(maxDistance)||maxDistance<0)throw new RangeError("Invalid delivery radius");
+ const total=depots.reduce((s,d)=>s+d.stock,0);
+ const priorityScale=(Math.ceil(maxDistance*10)+1)*(total+1);
+ // Leave room for the entire distance term along a residual path.
+ if(!Number.isSafeInteger(priorityScale)||shelters.some(s=>!Number.isSafeInteger((s.priority+1)*priorityScale)))
+  throw new RangeError("Allocation costs exceed safe integer precision");
  const demand=shelters.map((s,j)=>add(depots.length+j,sink,s.need,-s.priority*priorityScale));
+ const depotIndex=indexLocations(depots),shelterIndex=indexLocations(shelters);
  for(const route of routes){
-  const i=depots.findIndex(d=>d.id===route.depot),j=shelters.findIndex(s=>s.id===route.shelter);
-  if(i<0||j<0||!Number.isFinite(route.km)||route.km>maxDistance||route.km<0)continue;
+  const i=depotIndex.get(route.depot),j=shelterIndex.get(route.shelter);
+  if(i===undefined||j===undefined||!Number.isFinite(route.km)||route.km>maxDistance||route.km<0)continue;
   const f=add(i,depots.length+j,Math.min(depots[i].stock,shelters[j].need),Math.round(route.km*10));
   edges.push({route,f});
  }

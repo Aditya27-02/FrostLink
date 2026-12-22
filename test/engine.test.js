@@ -58,3 +58,29 @@ test("unmet quantities account for split deliveries and unreachable shelters",()
  assert.equal(result.sent,5);
  assert.deepEqual(result.unmet,[{id:"X",quantity:3},{id:"Y",quantity:1}]);
 });
+test("blanket counts and priority weights are nonnegative integers",()=>{
+ const depot={id:"D",stock:2},shelter={id:"S",need:1,priority:0};
+ for(const bad of [-1,1.5,"2",NaN,Infinity,null,Number.MAX_SAFE_INTEGER+1]){
+  assert.throws(()=>allocate([{...depot,stock:bad}],[shelter],[]),/stock/);
+  for(const key of ["need","priority"])
+   assert.throws(()=>allocate([depot],[{...shelter,[key]:bad}],[]),RangeError);
+ }
+ assert.equal(allocate([depot],[shelter],[{depot:"D",shelter:"S",km:0}]).sent,1);
+});
+test("invalid radii and unsafe scaled costs fail before shortest-path search",()=>{
+ const {depots,shelters,routes}=seed();
+ for(const radius of [NaN,Infinity,-1,null,"8"])
+  assert.throws(()=>allocate(depots,shelters,routes,radius),/radius/);
+ assert.throws(()=>allocate([{id:"D",stock:Number.MAX_SAFE_INTEGER}],shelters,[]),/precision/);
+ assert.throws(()=>allocate(depots,[{id:"S",need:1,priority:Number.MAX_SAFE_INTEGER}],[]),/precision/);
+ assert.equal(allocate(depots,shelters,routes,0).sent,0);
+});
+test("route indexes reject ambiguous locations and ignore missing endpoints",()=>{
+ const d={id:0,stock:2},s={id:0,need:2,priority:3};
+ assert.throws(()=>allocate([d,d],[s],[]),/duplicate/);
+ assert.throws(()=>allocate([d],[s,s],[]),/duplicate/);
+ assert.throws(()=>allocate([{stock:2}],[s],[]),/Missing/);
+ const route={depot:0,shelter:0,km:3};
+ const result=allocate([d],[s],[{...route,depot:1},{...route,shelter:1},route]);
+ assert.deepEqual(result.assignments,[{...route,quantity:2}]);
+});
