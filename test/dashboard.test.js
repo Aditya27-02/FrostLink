@@ -22,3 +22,32 @@ test("manual refresh observes a reset board without letting stale reads overwrit
  await old;
  assert.deepEqual(revisions,[5,0]);
 });
+
+test("policy viewer preserves the preview on failure and permits retry",async()=>{
+ const script=fs.readFileSync(path.join(__dirname,"../public/index.html"),"utf8").split("<script>")[1].split("</script>")[0];
+ let click;
+ const policy={addEventListener(event,handler){if(event==="click")click=handler}};
+ const element={addEventListener(){}},preview={textContent:"preview"};
+ const responses=[
+  async()=>({ok:false,json:async()=>({error:"Unavailable"})}),
+  async()=>{throw new Error("offline")},
+  async()=>({ok:true,json:async()=>({})}),
+  async()=>({ok:true,json:async()=>({policy:"full policy"})})
+ ];
+ const context=vm.createContext({
+  window:element,
+  document:{getElementById:id=>id==="policy"?policy:element,querySelector:()=>preview},
+  fetch:url=>url==="/api/state"?new Promise(()=>{}):responses.shift()()
+ });
+ vm.runInContext(script,context);
+ for(let attempt=0;attempt<3;attempt++){
+  await click();
+  assert.equal(preview.textContent,"preview");
+  assert.equal(policy.disabled,false);
+  assert.match(element.textContent,/retry/i);
+ }
+ await click();
+ assert.equal(preview.textContent,"full policy");
+ assert.equal(policy.disabled,true);
+ assert.equal(responses.length,0);
+});
