@@ -166,3 +166,31 @@ test("the policy viewer returns the policy loaded by the decision engine",async 
  assert.equal(policy,require("../auth").policies);
  assert.match(policy,/coordinator-plan/);
 });
+
+test("competing release and delivery requests persist only the winning transition",async t=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),"frostlink-owner-"));
+ t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ const file=path.join(dir,"state.json");
+ const a=await app(t,file);
+ const plan=await a.post("plan",{actor:"coordinator",revision:0});
+ assert.equal(plan.status,200);
+ const id=plan.data.state.deliveries[0].id;
+ const transition=(action,revision)=>a.post("transition",{actor:"maya",id,action,revision});
+ assert.equal((await transition("claim",1)).status,200);
+
+ // Two tabs act on the same claim. Either request may reach the server first.
+ const actions=["release","deliver"];
+ const replies=await Promise.all(actions.map(action=>transition(action,2)));
+ assert.deepEqual(replies.map(r=>r.status).sort(),[200,403]);
+ const winner=replies.findIndex(r=>r.status===200);
+ const final=await a.get();
+ assert.equal(final.revision,3);
+ const delivery=final.deliveries.find(d=>d.id===id);
+ assert.equal(delivery.status,actions[winner]==="release"?"offered":"delivered");
+ assert.equal(delivery.assignee,actions[winner]==="release"?"":"maya");
+ assert.deepEqual(final.audit.slice(0,2).map(entry=>[entry.action,entry.decision,entry.revision]),[
+  [actions[1-winner],"DENY",3],[actions[winner],"ALLOW",3]
+ ]);
+ const restored=await app(t,file);
+ assert.deepEqual(await restored.get(),final);
+});
