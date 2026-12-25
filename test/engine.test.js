@@ -84,3 +84,12 @@ test("route indexes reject ambiguous locations and ignore missing endpoints",()=
  const result=allocate([d],[s],[{...route,depot:1},{...route,shelter:1},route]);
  assert.deepEqual(result.assignments,[{...route,quantity:2}]);
 });
+test("missing route records do not discard usable links in a custom network",()=>{
+ const depots=[{id:0,stock:3}],shelters=[{id:0,need:4,priority:1}];
+ const link={depot:0,shelter:0,km:0};
+ const routes=[null,link,,null];
+ const expected=allocate(depots,shelters,[link],0);
+ assert.equal(expected.sent,3);
+ assert.deepEqual(allocate(depots,shelters,routes,0),expected);
+ assert.deepEqual(allocate(depots,shelters,[null]),allocate(depots,shelters,[]));
+});
