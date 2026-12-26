@@ -194,3 +194,30 @@ test("competing release and delivery requests persist only the winning transitio
  const restored=await app(t,file);
  assert.deepEqual(await restored.get(),final);
 });
+
+test("client-supplied roles and delivery fields cannot override server authorization",async t=>{
+ const a=await app(t);
+ const denied=await a.post("plan",{actor:"maya",role:"coordinator",revision:0});
+ assert.equal(denied.status,403);
+ assert.equal(denied.data.state.revision,0);
+ assert.deepEqual(denied.data.state.deliveries,[]);
+
+ const plan=await a.post("plan",{actor:"coordinator",revision:0});
+ assert.equal(plan.status,200);
+ const id=plan.data.state.deliveries[0].id;
+ const claim=await a.post("transition",{id,actor:"maya",action:"claim",revision:1});
+ assert.equal(claim.status,200);
+ const claimed=claim.data.state;
+ for(const action of ["deliver","release","claim"]){
+  const forged={assignee:"rohan",status:action==="claim"?"offered":"claimed"};
+  const response=await a.post("transition",{id,actor:"rohan",action,revision:2,...forged});
+  assert.equal(response.status,403,action);
+  const board=await a.get();
+  assert.equal(board.revision,2);
+  assert.deepEqual(board.deliveries,claimed.deliveries);
+  const entry=board.audit[0];
+  assert.deepEqual([entry.actor,entry.id,entry.action,entry.decision],["rohan",id,action,"DENY"]);
+ }
+ const delivered=await a.post("transition",{id,actor:"maya",action:"deliver",revision:2});
+ assert.equal(delivered.status,200);
+});
