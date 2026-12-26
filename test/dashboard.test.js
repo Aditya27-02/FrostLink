@@ -51,3 +51,28 @@ test("policy viewer preserves the preview on failure and permits retry",async()=
  assert.equal(policy.disabled,true);
  assert.equal(responses.length,0);
 });
+
+test("a completed allocation with no routes is distinct from an unplanned board",()=>{
+ const script=fs.readFileSync(path.join(__dirname,"../public/index.html"),"utf8").split("<script>")[1].split("</script>")[0];
+ const elements=new Map();
+ const getElementById=id=>{
+  if(!elements.has(id))elements.set(id,{addEventListener(){}});
+  return elements.get(id);
+ };
+ const board=require("../data").seed();
+ board.routes=[];
+ const context=vm.createContext({document:{getElementById},window:{addEventListener(){}},board});
+ vm.runInContext(script.replace(/load\(\);\s*$/,"")+"\nrenderMap=()=>{};state=board;render();",context);
+ assert.equal(getElementById("plan").disabled,false);
+ assert.equal(getElementById("routeCount").textContent,"No plan");
+ board.plan={sent:0};
+ context.render();
+ assert.equal(getElementById("plan").disabled,true);
+ assert.equal(getElementById("routeCount").textContent,"0 planned routes");
+ assert.match(getElementById("queue").innerHTML,/no feasible deliveries/i);
+
+ for(const shelter of board.shelters)shelter.need=0;
+ context.render();
+ assert.match(getElementById("metrics").innerHTML,/no demand/i);
+ assert.doesNotMatch(getElementById("shelters").innerHTML,/NaN|Infinity/);
+});
