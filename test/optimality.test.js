@@ -28,3 +28,28 @@ test("small networks maximize quantity, then priority, then minimize distance",(
   }
  }
 });
+
+test("rerouting part of a shipment preserves urgent demand and remaining stock",()=>{
+ const depots=[{id:"A",stock:5},{id:"B",stock:2}];
+ const shelters=[
+  {id:"X",need:5,priority:5},
+  {id:"Y",need:3,priority:3},
+  {id:"Z",need:1,priority:1}
+ ];
+ // A initially fills X. B can replace only two of those blankets.
+ // Both freed units should go to Y even though Z is closer.
+ const routes=[
+  {depot:"A",shelter:"X",km:1},
+  {depot:"B",shelter:"X",km:2},
+  {depot:"A",shelter:"Y",km:8},
+  {depot:"A",shelter:"Z",km:0}
+ ];
+ for(const order of [routes,routes.slice().reverse()]){
+  const result=allocate(depots,shelters,order);
+  assert.equal(result.sent,7);
+  assert.equal(result.blanketKm,23);
+  assert.deepEqual(result.assignments.map(a=>[a.depot,a.shelter,a.quantity]).sort(),
+   [["A","X",3],["A","Y",2],["B","X",2]]);
+  assert.deepEqual(result.unmet,[{id:"X",quantity:0},{id:"Y",quantity:1},{id:"Z",quantity:1}]);
+ }
+});
