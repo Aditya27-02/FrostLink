@@ -76,3 +76,34 @@ test("a completed allocation with no routes is distinct from an unplanned board"
  assert.match(getElementById("metrics").innerHTML,/no demand/i);
  assert.doesNotMatch(getElementById("shelters").innerHTML,/NaN|Infinity/);
 });
+
+test("board controls wait for a successful initial load and recover on refresh",async()=>{
+ const html=fs.readFileSync(path.join(__dirname,"../public/index.html"),"utf8");
+ const controls=new Map();
+ function getElementById(id){
+  if(!controls.has(id))controls.set(id,{
+   disabled:new RegExp('id="'+id+'"[^>]* disabled').test(html),
+   addEventListener(event,handler){this[event]=handler}
+  });
+  return controls.get(id);
+ }
+ const board=require("../data").seed();
+ let attempts=0;
+ const context=vm.createContext({
+  document:{getElementById},window:{addEventListener(){}},
+  fetch:async()=>({ok:++attempts>1,json:async()=>board})
+ });
+ vm.runInContext(html.split("<script>")[1].split("</script>")[0]+"\nrenderMap=()=>{};",context);
+ const plan=getElementById("plan"),actor=getElementById("actor"),refresh=getElementById("refresh");
+ assert.equal(plan.disabled,true);
+ assert.equal(actor.disabled,true);
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(plan.disabled,true);
+ assert.equal(actor.disabled,true);
+ assert.equal(refresh.disabled,false);
+ assert.match(getElementById("notice").textContent,/refresh board/i);
+ await refresh.click();
+ assert.equal(actor.disabled,false);
+ assert.equal(plan.disabled,false);
+ assert.doesNotMatch(getElementById("notice").className,/fail/);
+});
