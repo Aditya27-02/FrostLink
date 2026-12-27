@@ -145,7 +145,7 @@ To reset the sample, stop the server, remove the generated `state.json` file and
 | POST | `/api/plan` | Generate a plan as the coordinator. |
 | POST | `/api/transition` | Claim, release or deliver an existing shipment. |
 
-State-changing requests include a demo actor and the current board revision. Delivery transitions additionally specify a delivery ID and action. Read the latest revision from `/api/state` before sending a mutation. The API returns `403` for policy denials and `409` for stale revisions or duplicate plan creation.
+State-changing requests include a demo actor and the current board revision. Delivery transitions additionally specify a delivery ID and action. Read the latest revision from `/api/state` and send it as a JSON integer, for example `"revision": 0`. For an authorized action, a missing revision, a string such as `"0"`, or a revision that differs from the current one returns `409` without changing the board. Duplicate plan creation also returns `409`. Cedar checks permissions first, so a denied action returns `403` even if the revision is stale.
 
 Read endpoints also support `HEAD`. A known endpoint with an unsupported method returns `405` and an `Allow` header. An unknown path returns `404`.
 

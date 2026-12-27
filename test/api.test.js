@@ -221,3 +221,21 @@ test("client-supplied roles and delivery fields cannot override server authoriza
  const delivered=await a.post("transition",{id,actor:"maya",action:"deliver",revision:2});
  assert.equal(delivered.status,200);
 });
+test("plan and claim reject missing or coerced revisions without changing the board",async t=>{
+ const a=await app(t);
+ for(const endpoint of ["plan","transition"]){
+  const board=await a.get();
+  const input=endpoint==="plan"?{actor:"coordinator"}:
+   {actor:"maya",action:"claim",id:board.deliveries[0].id};
+  const current=board.revision;
+  for(const revision of [undefined,null,String(current),Boolean(current),[current],current+0.5,current+1]){
+   const response=await a.post(endpoint,{...input,revision});
+   assert.equal(response.status,409);
+   assert.deepEqual(response.data.state,board);
+   assert.deepEqual(await a.get(),board);
+  }
+  const retry=await a.post(endpoint,{...input,revision:current});
+  assert.equal(retry.status,200);
+  assert.equal(retry.data.state.revision,current+1);
+ }
+});
