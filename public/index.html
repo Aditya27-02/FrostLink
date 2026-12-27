@@ -6,8 +6,8 @@
 </style></head>
 <body><div class="shell">
 <aside class="sidebar"><div class="logo"><span class="logo-mark">❄</span>FrostLink</div><nav class="nav"><a href="#overview">Dispatch overview</a><a href="#deliveries">Delivery queue</a><a href="#inventory">Inventory</a><a href="#security">Policy & audit</a></nav><div class="sidebar-footer"><p><span class="status-dot"></span> Cedar policy engine</p><small>Local winter relief prototype</small></div></aside>
-<main class="main" id="overview"><header class="header"><div><div class="eyebrow">Winter relief operations</div><small>December 2026 · Fictional demonstration data</small></div><label class="role">Demo identity <select id="actor"><option value="coordinator">Ananya · Coordinator</option><option value="maya">Maya · Volunteer</option><option value="rohan">Rohan · Volunteer</option></select></label></header>
-<section class="hero"><div><h1>Warmth, where it matters.</h1><p>Turn limited blanket donations into an accountable delivery plan.</p></div><button class="primary" id="plan">Generate allocation</button></section>
+<main class="main" id="overview"><header class="header"><div><div class="eyebrow">Winter relief operations</div><small>December 2026 · Fictional demonstration data</small></div><label class="role">Demo identity <select id="actor" disabled><option value="coordinator">Ananya · Coordinator</option><option value="maya">Maya · Volunteer</option><option value="rohan">Rohan · Volunteer</option></select></label></header>
+<section class="hero"><div><h1>Warmth, where it matters.</h1><p>Turn limited blanket donations into an accountable delivery plan.</p></div><button class="primary" id="plan" disabled>Generate allocation</button></section>
 <div class="notice" role="status" id="notice"></div>
 <section class="metrics" id="metrics"></section>
 <div class="layout">
@@ -29,6 +29,7 @@ const total=(arr,key)=>arr.reduce((s,x)=>s+x[key],0);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const actor=()=>$("actor").value;
 function notice(text,fail=false){$("notice").textContent=text;$("notice").className="notice active "+(fail?"fail":"ok");}
+const initialError="Cannot load board. Select Refresh board to retry.";
 let latestRead=0;
 async function load(){
  const read=++latestRead,previous=state;
@@ -36,8 +37,12 @@ async function load(){
   const r=await fetch("/api/state");
   if(!r.ok)throw Error("Cannot load board");
   const board=await r.json();
-  if(read===latestRead&&state===previous){state=board;render()}
- }catch(e){if(read===latestRead&&state===previous)notice(e.message,true)}
+  if(read===latestRead&&state===previous){
+   state=board;render();
+   $("actor").disabled=false;
+   if($("notice").textContent===initialError)notice("Board loaded.");
+  }
+ }catch(e){if(read===latestRead&&state===previous)notice(previous?e.message:initialError,true)}
 }
 function name(id){return [...state.depots,...state.shelters].find(x=>x.id===id)?.name||id}
 function metric(label,val,detail,color=""){return '<div class="metric"><small>'+label+'</small><div class="value '+color+'">'+val+'</div><small>'+detail+'</small></div>'}
