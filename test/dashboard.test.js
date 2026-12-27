@@ -107,3 +107,27 @@ test("board controls wait for a successful initial load and recover on refresh",
  assert.equal(plan.disabled,false);
  assert.doesNotMatch(getElementById("notice").className,/fail/);
 });
+
+test("route labels, pins and lines distinguish depots and shelters with the same numeric ID",()=>{
+ const script=fs.readFileSync(path.join(__dirname,"../public/index.html"),"utf8").split("<script>")[1].split("</script>")[0];
+ const board={
+  depots:[{id:0,name:"Supply hub",x:10,y:20,stock:3}],
+  shelters:[{id:0,name:"Night shelter",x:70,y:80,need:3,priority:5}],
+  deliveries:[{id:"FL-01",depot:0,shelter:0,km:4,quantity:3,status:"offered"}],
+  actors:{},audit:[]
+ };
+ const line=[],pins=[],queue={addEventListener(){}};
+ const ctx={
+  scale(){},beginPath(){},setLineDash(){},stroke(){},
+  moveTo:(x,y)=>line.push([x,y]),lineTo:(x,y)=>line.push([x,y])
+ };
+ const map={clientWidth:100,clientHeight:100,querySelectorAll:()=>[],append:el=>pins.push(el)};
+ const elements={queue,map,canvas:{getContext:()=>ctx}};
+ const document={getElementById:id=>elements[id]||{addEventListener(){}},createElement:()=>({style:{}})};
+ const context=vm.createContext({document,window:{addEventListener(){}},board});
+ vm.runInContext(script.replace(/load\(\);\s*$/,"")+"\nstate=board;render();",context);
+ assert.match(queue.innerHTML,/FL-01 · Night shelter/);
+ assert.match(queue.innerHTML,/From Supply hub/);
+ assert.deepEqual(line,[[10,20],[70,80]]);
+ assert.deepEqual(pins.filter(p=>p.title).map(p=>p.className),["pin","pin shelter"]);
+});
