@@ -128,7 +128,7 @@ test("a failed save leaves memory unchanged and the same revision can be retried
  const persisted=JSON.parse(fs.readFileSync(file,"utf8"));
  assert.equal(persisted.revision,1);
  assert.equal(persisted.audit.length,1);
- assert.equal(fs.existsSync(file+".tmp"),false);
+ assert.deepEqual(fs.readdirSync(dir),["state.json"]);
 });
 test("a failed rename removes the temporary state file",async t=>{
  const root=fs.mkdtempSync(path.join(os.tmpdir(),"frostlink-rename-"));
@@ -139,7 +139,18 @@ test("a failed rename removes the temporary state file",async t=>{
  t.after(()=>{fs.renameSync=originalRename;});
  assert.equal((await a.post("plan",{actor:"coordinator",revision:0})).status,500);
  assert.deepEqual(await a.get(),before);
- assert.equal(fs.existsSync(file+".tmp"),false);
+ assert.deepEqual(fs.readdirSync(root),[]);
+});
+test("a state save does not overwrite or remove a pre-existing temporary file",async t=>{
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),"frostlink-isolation-"));
+ t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ const file=path.join(root,"state.json"),a=await app(t,file);
+ const otherTemporary=file+".tmp";
+ fs.writeFileSync(otherTemporary,"another writer's temporary data");
+ assert.equal((await a.post("plan",{actor:"coordinator",revision:0})).status,200);
+ assert.equal(fs.readFileSync(otherTemporary,"utf8"),"another writer's temporary data");
+ assert.equal(JSON.parse(fs.readFileSync(file,"utf8")).revision,1);
+ assert.deepEqual(fs.readdirSync(root).sort(),["state.json","state.json.tmp"]);
 });
 test("competing claims on different deliveries cannot overwrite a newer revision",async t=>{
  const a=await app(t);
