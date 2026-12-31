@@ -1,5 +1,6 @@
 const http=require("node:http");
 const fs=require("node:fs");
+const {randomUUID}=require("node:crypto");
 const path=require("node:path");
 const {seed,actors}=require("./data");
 const {allocate}=require("./engine");
@@ -8,12 +9,16 @@ function createApp({file=path.join(__dirname,"state.json"),initial=seed()}={}){
  let state=file&&fs.existsSync(file)?JSON.parse(fs.readFileSync(file,"utf8")):structuredClone(initial);
  function persist(next){
   if(file){
-   const temporary=file+".tmp";
+   const temporary=file+".tmp-"+randomUUID();
+   let fd;
    try{
-    fs.writeFileSync(temporary,JSON.stringify(next,null,2),{mode:0o600});
+    // Each save owns its temporary file; never overwrite another writer's sidecar.
+    fd=fs.openSync(temporary,"wx",0o600);
+    try{fs.writeFileSync(fd,JSON.stringify(next,null,2));}
+    finally{fs.closeSync(fd);}
     fs.renameSync(temporary,file);
    }finally{
-    try{if(fs.existsSync(temporary))fs.unlinkSync(temporary);}catch{}
+    if(fd!==undefined){try{fs.unlinkSync(temporary);}catch{}}
    }
   }
   state=next;
