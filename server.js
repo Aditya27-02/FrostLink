@@ -7,7 +7,15 @@ const {decide,policies}=require("./auth");
 function createApp({file=path.join(__dirname,"state.json"),initial=seed()}={}){
  let state=file&&fs.existsSync(file)?JSON.parse(fs.readFileSync(file,"utf8")):structuredClone(initial);
  function persist(next){
-  if(file){fs.writeFileSync(file+".tmp",JSON.stringify(next,null,2),{mode:0o600});fs.renameSync(file+".tmp",file);}
+  if(file){
+   const temporary=file+".tmp";
+   try{
+    fs.writeFileSync(temporary,JSON.stringify(next,null,2),{mode:0o600});
+    fs.renameSync(temporary,file);
+   }finally{
+    try{if(fs.existsSync(temporary))fs.unlinkSync(temporary);}catch{}
+   }
+  }
   state=next;
  }
  const reply=(res,status,data)=>{res.writeHead(status,{"content-type":"application/json; charset=utf-8","cache-control":"no-store"});res.end(JSON.stringify(data));};
