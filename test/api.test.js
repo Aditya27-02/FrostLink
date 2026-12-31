@@ -130,6 +130,17 @@ test("a failed save leaves memory unchanged and the same revision can be retried
  assert.equal(persisted.audit.length,1);
  assert.equal(fs.existsSync(file+".tmp"),false);
 });
+test("a failed rename removes the temporary state file",async t=>{
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),"frostlink-rename-"));
+ t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ const file=path.join(root,"state.json"),a=await app(t,file),before=await a.get();
+ const originalRename=fs.renameSync;
+ fs.renameSync=()=>{throw new Error("rename failed");};
+ t.after(()=>{fs.renameSync=originalRename;});
+ assert.equal((await a.post("plan",{actor:"coordinator",revision:0})).status,500);
+ assert.deepEqual(await a.get(),before);
+ assert.equal(fs.existsSync(file+".tmp"),false);
+});
 test("competing claims on different deliveries cannot overwrite a newer revision",async t=>{
  const a=await app(t);
  await a.post("plan",{actor:"coordinator",revision:0});
