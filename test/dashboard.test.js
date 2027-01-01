@@ -131,3 +131,27 @@ test("route labels, pins and lines distinguish depots and shelters with the same
  assert.deepEqual(line,[[10,20],[70,80]]);
  assert.deepEqual(pins.filter(p=>p.title).map(p=>p.className),["pin","pin shelter"]);
 });
+
+test("a delayed transition cannot restore the pre-reset board or replace its notice",async()=>{
+ const script=fs.readFileSync(path.join(__dirname,"../public/index.html"),"utf8").split("<script>")[1].split("</script>")[0];
+ const pending=[],revisions=[],notice={};
+ const element={addEventListener(){},value:"mira"};
+ const context=vm.createContext({
+  document:{getElementById:id=>id==="notice"?notice:element},window:element,revisions,
+  fetch:()=>new Promise(resolve=>pending.push(data=>resolve({ok:true,json:async()=>data})))
+ });
+ vm.runInContext(script+'\nrender=()=>revisions.push(state.revision);',context);
+ pending.shift()({revision:5});
+ await new Promise(resolve=>setImmediate(resolve));
+ const old=context.mutate("/api/transition",{action:"claim",id:"FL-01"});
+ const refresh=context.load();
+ pending.pop()({revision:0});
+ await refresh;
+ const plan=context.mutate("/api/plan",{});
+ pending.pop()({state:{revision:1}});
+ await plan;
+ pending.shift()({state:{revision:6}});
+ await old;
+ assert.deepEqual(revisions,[5,0,1]);
+ assert.match(notice.textContent,/allocation.*revision 1/);
+});
