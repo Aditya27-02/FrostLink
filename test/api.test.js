@@ -261,3 +261,38 @@ test("plan and claim reject missing or coerced revisions without changing the bo
   assert.equal(retry.data.state.revision,current+1);
  }
 });
+
+test("a failed delivery save preserves the claim across restart and allows one retry",async t=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),"frostlink-delivery-"));
+ t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ const file=path.join(dir,"state.json"),a=await app(t,file);
+ const plan=await a.post("plan",{actor:"coordinator",revision:0});
+ const id=plan.data.state.deliveries[0].id;
+ const claim=await a.post("transition",{actor:"maya",id,action:"claim",revision:1});
+ assert.equal(claim.status,200);
+ const before=claim.data.state,stored=fs.readFileSync(file,"utf8");
+ const deliver={actor:"maya",id,action:"deliver",revision:before.revision};
+
+ // Fail the replacement of an existing board, after the temporary write succeeds.
+ const rename=fs.renameSync;
+ const fail=t.mock.method(fs,"renameSync",(from,to)=>{
+  if(to===file)throw new Error("simulated delivery save failure");
+  return rename(from,to);
+ });
+ try{
+  assert.equal((await a.post("transition",deliver)).status,500);
+ }finally{fail.mock.restore();}
+ assert.deepEqual(await a.get(),before);
+ assert.equal(fs.readFileSync(file,"utf8"),stored);
+ assert.deepEqual(fs.readdirSync(dir),["state.json"]);
+
+ const restarted=await app(t,file);
+ assert.deepEqual(await restarted.get(),before);
+ const retry=await restarted.post("transition",deliver);
+ assert.equal(retry.status,200);
+ const after=retry.data.state;
+ assert.equal(after.revision,before.revision+1);
+ assert.equal(after.deliveries.find(d=>d.id===id).status,"delivered");
+ assert.equal(after.audit.filter(e=>e.id===id&&e.action==="deliver"&&e.decision==="ALLOW").length,1);
+ assert.deepEqual(await (await app(t,file)).get(),after);
+});
